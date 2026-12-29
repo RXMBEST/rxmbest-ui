@@ -12458,6 +12458,20 @@ local function islandFX(env)
 	if has("border") then
 		comet(bar, 32, 5, 0.78, 80, 19, false)
 		comet(bar, 32, 1.8, 0, 80, 20, false)
+		-- garis putih tepi yang sama untuk kapsul jam dan profile
+		for _, name in ipairs({ "ClockCapsule", "ProfileCapsule" }) do
+			local cap = bar.Parent:FindFirstChild(name)
+			local body = cap and cap:FindFirstChild("Body")
+			if body then
+				local f = holder(body, 20, "FXBorder")
+				f.AnchorPoint = Vector2.new(0.5, 0.5)
+				f.Position = UDim2.fromScale(0.5, 0.5)
+				f.Size = UDim2.new(1, 4, 1, 4)
+				round(f, 34)
+				local line, gradient = ringOn(f, 2.2, 0)
+				spins[#spins + 1] = { stroke = line, gradient = gradient, base = 0, speed = 220, fades = false }
+			end
+		end
 		comet(panelBox, 23, 6, 0.8, 95, 19, true)
 		comet(panelBox, 23, 1.8, 0, 95, 20, true)
 	end
@@ -13492,16 +13506,15 @@ local shineGradients = {}
 local spinners = {}
 local spinRot = 0
 
-local function addShine(stroke, speed, base, peak)
-	base, peak = base or 0.9, peak or 0.3
+local function addShine(stroke, speed)
 	local g = new("UIGradient", {
 		Color = ColorSequence.new(C.white),
 		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, base),
-			NumberSequenceKeypoint.new(0.3, base),
-			NumberSequenceKeypoint.new(0.5, peak),
-			NumberSequenceKeypoint.new(0.7, base),
-			NumberSequenceKeypoint.new(1, base),
+			NumberSequenceKeypoint.new(0, 0.9),
+			NumberSequenceKeypoint.new(0.3, 0.9),
+			NumberSequenceKeypoint.new(0.5, 0.3),
+			NumberSequenceKeypoint.new(0.7, 0.9),
+			NumberSequenceKeypoint.new(1, 0.9),
 		}),
 		Parent = stroke,
 	})
@@ -14084,7 +14097,7 @@ do
 			Parent = holder,
 		})
 		round(body, BAR_H / 2)
-		addShine(outline(body, C.white, 0, 1.5), 38, 0.35, 0)
+		addShine(outline(body, C.white, 0, 1.2), 38)
 		new("UIGradient", {
 			Color = ColorSequence.new(Color3.fromRGB(25, 25, 25), Color3.fromRGB(8, 8, 8)),
 			Rotation = 90,
@@ -14245,7 +14258,7 @@ local bar = new("Frame", {
 	Parent = stack,
 })
 round(bar, BAR_H / 2)
-addShine(outline(bar, C.white, 0, 1.5), 38, 0.35, 0)
+addShine(outline(bar, C.white, 0, 1.2), 38)
 new("UIGradient", {
 	Color = ColorSequence.new(Color3.fromRGB(25, 25, 25), Color3.fromRGB(8, 8, 8)),
 	Rotation = 90,
@@ -23978,6 +23991,109 @@ function Window:ConfigPath(name)
 	return fsPath("configs", name)
 end
 
+;(function()
+	local home = content.Home
+	local scroll = home and home:FindFirstChildOfClass("ScrollingFrame")
+	local slabs, rings, hidden = {}, {}, {}
+	local function make(class, props, parent)
+		local o = Instance.new(class)
+		for k, v in pairs(props) do o[k] = v end
+		o.Parent = parent
+		return o
+	end
+	-- balok di belakang kartu supaya terlihat tebal (3D)
+	local function depth(target)
+		local slab = make("Frame", { BackgroundColor3 = Color3.fromRGB(70, 70, 70), BorderSizePixel = 0,
+			ZIndex = math.max(target.ZIndex - 1, 0) }, target.Parent)
+		local corner = target:FindFirstChildOfClass("UICorner")
+		if corner then corner:Clone().Parent = slab end
+		slabs[#slabs + 1] = { slab = slab, target = target, scale = make("UIScale", {}, slab) }
+	end
+	local cards = {}
+	for _, c in ipairs(scroll and scroll:GetChildren() or {}) do
+		if c:IsA("GuiObject") and c:FindFirstChildOfClass("UICorner") then cards[#cards + 1] = c end
+	end
+	for _, card in ipairs(cards) do
+		depth(card)
+		local f = make("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -4, 1, -4), ZIndex = 7 }, card)
+		make("UICorner", { CornerRadius = UDim.new(0, 14) }, f)
+		local line = make("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 2 }, f)
+		rings[#rings + 1] = make("UIGradient", { Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.3, 1),
+			NumberSequenceKeypoint.new(0.7, 1), NumberSequenceKeypoint.new(1, 0) }) }, line)
+	end
+	depth(bar)
+	for _, name in ipairs({ "ClockCapsule", "ProfileCapsule" }) do
+		local cap = stack:FindFirstChild(name)
+		if cap and cap:FindFirstChild("Body") then depth(cap.Body) end
+	end
+
+	-- Home: latar panel besar disembunyikan, kartunya melayang sendiri-sendiri
+	local panelLine = panel:FindFirstChildOfClass("UIStroke")
+	local split = false
+	local function setSplit(on)
+		split = on
+		panel.BackgroundTransparency = on and 1 or 0
+		if panelLine then panelLine.Enabled = not on end
+		if on then
+			for _, holder in ipairs({ panel, panelBox }) do
+				for _, c in ipairs(holder:GetChildren()) do
+					if c:IsA("GuiObject") and c ~= panel and c.Visible and not c:IsA("CanvasGroup") then
+						hidden[#hidden + 1] = c
+						c.Visible = false
+					end
+				end
+			end
+		else
+			for _, c in ipairs(hidden) do c.Visible = true end
+			table.clear(hidden)
+		end
+	end
+
+	-- first person selama UI terbuka; tombol Modal membebaskan kursor di PC
+	local modal = make("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.new(),
+		Modal = true, Visible = false }, gui)
+	local oldMode
+	local function setFirstPerson(on)
+		modal.Visible = on
+		if on then
+			oldMode = player.CameraMode
+			player.CameraMode = Enum.CameraMode.LockFirstPerson
+		elseif oldMode then
+			player.CameraMode = oldMode
+			oldMode = nil
+		end
+	end
+
+	local lastLook, sway = nil, Vector2.zero
+	bind(game:GetService("RunService").RenderStepped, function(dt)
+		if stack.Visible ~= modal.Visible then setFirstPerson(stack.Visible) end
+		local want = home ~= nil and home.Visible and panelBox.Visible
+		if want ~= split then setSplit(want) end
+		local cam = workspace.CurrentCamera
+		if not cam then return end
+		local look = cam.CFrame.LookVector
+		local d = lastLook and look - lastLook or Vector3.zero
+		lastLook = look
+		local push = Vector2.new(math.clamp(d:Dot(cam.CFrame.RightVector) * 250, -9, 9),
+			math.clamp(-d.Y * 250, -5, 5))
+		sway = sway:Lerp(push, math.min(dt * 8, 1))
+		for _, e in ipairs(slabs) do
+			local t = e.target
+			local own = t:FindFirstChildOfClass("UIScale")
+			e.scale.Scale = own and own.Scale or 1
+			e.slab.AnchorPoint, e.slab.Size, e.slab.Rotation = t.AnchorPoint, t.Size, t.Rotation
+			e.slab.Position = t.Position + UDim2.fromOffset(sway.X, 6 + sway.Y)
+			e.slab.Visible = t.Visible
+		end
+		for _, g in ipairs(rings) do g.Rotation = (os.clock() * 220) % 360 end
+	end)
+	Window:OnDestroy(function()
+		if oldMode then setFirstPerson(false) end
+	end)
+end)()
+
 xpcall(islandFX, warn, {
 	opts = WINDOW_CFG.Effects,
 	gui = gui,
@@ -25745,7 +25861,7 @@ button,nav a,.btn,.fab,.mus,.totop{-webkit-user-select:none;user-select:none}
       </div>
       <div class="stage" id="stage" role="img" aria-label="Spinning yin-yang symbol"><div class="pulse"></div><div class="pulse p2"></div><div class="pulse p3"></div><div class="tilt" id="tilt"><div class="halo"></div><i class="orb"></i><i class="orb o2"></i><i class="orb o3"></i><div class="aura"></div><svg class="ring" id="ring" viewBox="-130 -130 260 260" aria-hidden="true"><circle r="99" fill="none" stroke="currentColor" stroke-width=".8" stroke-dasharray="1 5" opacity=".55"/><circle r="127" fill="none" stroke="currentColor" stroke-width=".6" opacity=".35"/></svg><svg class="yy" id="yy" viewBox="-100 -100 200 200" aria-hidden="true"><circle r="96" fill="#f5f5f9" stroke="#8d8d8d" stroke-width="3"/><path d="M0-96A96 96 0 0 1 0 96A48 48 0 0 1 0 0A48 48 0 0 0 0-96Z" fill="#0a0a0e"/><circle class="da" cy="-48" r="13" fill="#0a0a0e"/><circle class="db" cy="48" r="13" fill="#f5f5f9"/></svg><div class="sheen"></div></div></div>
     </div>
-    <div id="sections"><section class="doc-section" data-id="2-quick-start"><details class="dd" open><summary><h2 id="2-quick-start">How to use</h2></summary><p>Copy the loadstring below and run it in your executor.</p><pre><code class="language-lua">local Library = loadstring(game:HttpGet(&quot;https://rxmbest-ui.netlify.app/&quot;))(&quot;library&quot;)
+    <div id="sections"><section class="doc-section" data-id="2-quick-start"><details class="dd" open><summary><h2 id="2-quick-start">How to use</h2></summary><ol><li>Upload this HTML file to Neocities or GitHub Pages.</li><li>Open the link, copy the loadstring below and run it in your executor.</li></ol><p>Do not use a raw GitHub link: the browser would show code instead of the guide.</p><pre><code class="language-lua">local Library = loadstring(game:HttpGet(&quot;https://rxmbest-ui.netlify.app/&quot;))(&quot;library&quot;)
 
 local Window = Library:CreateWindow({
     CustomTabs = {
